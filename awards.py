@@ -4,19 +4,21 @@ class Award:
         self.descript = descript
         self.winner = None
 
+# Awards based on a cumulative total of season statistics.
 class CumuAward(Award):
     def __init__(self, size:int, name:str, descript:str):
         super().__init__(name, descript)
         self.teams = [0] * size
         self.score = 0
 
+# Awards based on the performance of a team during a single week.
 class OneTimeAward(Award):
     def __init__(self, name: str, descript: str):
         super().__init__(name, descript)
         self.game = None
         self.week = None
 
-def cumu_initialize(size:int):
+def cumu_initialize(size:int, median:bool, flex:bool, dst:bool, kick:bool):
     awards = {"QB": CumuAward(size, "Airing It Out",
                                         "with the most points from the QB position during the season"),
               "RB": CumuAward(size, "Ground and Pound",
@@ -25,20 +27,6 @@ def cumu_initialize(size:int):
                                         "with the most points from the WR position during the season"),
               "TE": CumuAward(size, "If It Quacks Like A Duck",
                                       "with the most points from the TE position during the season"),
-              "D/ST": CumuAward(size, "Waterboy",
-                                          "with the most points from the DEF position during the season"),
-              "K": CumuAward(size, "Laces Out",
-                                       "with the most points from the K position during the season"),
-              "FLEX": CumuAward(size, "Weird Flex But Okay",
-                                      "who started the most TE in the flex position during the season"),
-              "GWEN": CumuAward(size, "Never Doubted It For A Second",
-                                         "with the most weeks of receiving the final median win"),
-              "DAMAGE": CumuAward(size, "Emotional Damage",
-                                   "with the most weeks of receiving the first median loss"),
-              "MIRROR": CumuAward(size, "Broken Mirror",
-                                  "with the most matchup losses when having a median win"),
-              "CAT": CumuAward(size, "Nine Lives",
-                               "with the most matchup wins when having a median loss"),
               "JAIME": CumuAward(size, "Kingslayer",
                                  "who beat the most teams at #1 in the standings during the season (beginning Week 4)"),
               "MEL": CumuAward(size, "Highlander",
@@ -63,6 +51,24 @@ def cumu_initialize(size:int):
                                  "who made the most trades during the season"),
               "DJT": CumuAward(size, "Donald J. Trump NAFTA Award",
                                "with the worst trade deal in the history of trade deals, maybe ever.")}
+    if median:
+        awards.update({"GWEN": CumuAward(size, "Never Doubted It For A Second",
+                          "with the most weeks of receiving the final median win"),
+        "DAMAGE": CumuAward(size, "Emotional Damage",
+                            "with the most weeks of receiving the first median loss"),
+        "MIRROR": CumuAward(size, "Broken Mirror",
+                            "with the most matchup losses when having a median win"),
+        "CAT": CumuAward(size, "Nine Lives",
+                         "with the most matchup wins when having a median loss")})
+    if flex:
+        awards.update({"FLEX": CumuAward(size, "Weird Flex But Okay",
+                                      "who started the most TE in the flex position during the season")})
+    if dst:
+        awards.update({"D/ST": CumuAward(size, "Waterboy",
+                                          "with the most points from the DEF position during the season")})
+    if kick:
+        awards.update({"K": CumuAward(size, "Laces Out",
+                                      "with the most points from the K position during the season")})
     return awards
 
 def one_time_initialize(size:int):
