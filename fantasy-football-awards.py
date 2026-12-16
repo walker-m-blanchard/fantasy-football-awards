@@ -8,17 +8,6 @@ class Week:
         self.week_num = week_num
         self.scores = []
 
-# Increments cumulative award totals based on player's position and/or lineup slot
-def player_process(team, player):
-    role = player.position
-    if role == 'BE':
-        pass
-    else:
-        cumu_awards[role].teams[team_idx[team.team_id]] += player.points
-
-    if flex and role == 'TE' and (player.lineupSlot == 'RB/WR/TE' or player.lineupSlot == 'WR/TE'):
-        cumu_awards['FLEX'].teams[team_idx[team.team_id]] += 1
-
 with open("league_id.txt") as f:
     league_id = int(f.readline().split("=")[-1].strip())
     year = int(f.readline().split("=")[-1].strip())
@@ -39,8 +28,10 @@ one_time_awards = awds.one_time_initialize(league_size)
 
 # Transforms league team IDs into list indicies, used to efficiently store cumulative award totals
 team_idx = {}
+idx_to_name = {}
 for idx, team in enumerate(league.teams):
     team_idx[team.team_id] = idx
+    idx_to_name[idx] = team.owners[0]["firstName"] + " " + team.owners[0]["lastName"]
 
 weeks = []
 for i in range(league.settings.reg_season_count):
@@ -49,20 +40,22 @@ for i in range(league.settings.reg_season_count):
     weeks.append(new_week)
     for game in league.box_scores(week_num):
         for player in game.home_lineup:
-            player_process(game.home_team, player)
+            awds.player_process(cumu_awards, game.home_team, player, team_idx, flex)
         for player in game.away_lineup:
-            player_process(game.away_team, player)
+            awds.player_process(cumu_awards, game.away_team, player, team_idx, flex)
         # Uses insertion sort due to limited size of league
         bisect.insort(new_week.scores, (game.home_score, game.home_team))
         bisect.insort(new_week.scores, (game.away_score, game.away_team))
 
-    cumu_awards['GWEN'].teams[team_idx[new_week.scores[int(len(new_week.scores) / 2)][1].team_id]] += 1
-    cumu_awards['DAMAGE'].teams[team_idx[new_week.scores[int(len(new_week.scores) / 2) - 1][1].team_id]] += 1
+    awds.median_process(cumu_awards, league, new_week, i, team_idx, median)
+
+    awds.jaime_process(cumu_awards['JAIME'], league, weeks, i, team_idx, median)
 
 # Prints awards to a txt file for easy porting to ESPN fantasy league homepage
 filename = f"{year} {league.settings.name} Awards.txt"
 with open(filename, 'w') as f:
-    for award in cumu_awards:
-        f.write(f"{award.name} Award \n Awarded to the manager {award.descript} \n {year} winner: {award.winner}, {award.score}")
-    for award in one_time_awards:
+    for award in cumu_awards.values():
+        award.finalize()
+        f.write(f"{award.name} Award \n Awarded to the manager {award.descript} \n {year} winner: {idx_to_name[award.winner]}, {award.score} \n\n")
+    for award in one_time_awards.values():
         f.write(f"{award.name} Award \n Awarded to the manager {award.descript} \n {year} winner: {award.winner}, {award.score} (Week {award.week}) \n\n")
