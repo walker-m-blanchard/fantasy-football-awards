@@ -51,6 +51,8 @@ for i in range(league.settings.reg_season_count):
 
     awds.jaime_process(cumu_awards['JAIME'], league, weeks, i, team_idx, median)
 
+awds.rivers_process(cumu_awards['RIVERS'], league, team_idx)
+
 # Prints awards to a txt file for easy porting to ESPN fantasy league homepage
 filename = f"{year} {league.settings.name} Awards.txt"
 with open(filename, 'w') as f:

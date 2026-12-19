@@ -2,7 +2,7 @@ import os
 import sys
 import unittest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 import awards as awds
 
 
@@ -14,9 +14,11 @@ class MockPlayer:
 
 
 class MockTeam:
-    def __init__(self, team_id, outcomes=None, division_id=0):
+    def __init__(self, team_id, outcomes=None, division_id=0, standing=0, points_for=0.0):
         self.team_id = team_id
         self.division_id = division_id
+        self.standing = standing
+        self.points_for = points_for
         self.outcomes = outcomes if outcomes is not None else []
         self.scores = []
         self.schedule = []
@@ -28,9 +30,10 @@ class MockWeek:
 
 
 class MockSettings:
-    def __init__(self, tie_rule="TOTAL_POINTS_SCORED", division_map=None):
+    def __init__(self, tie_rule="TOTAL_POINTS_SCORED", division_map=None, playoff_team_count=0):
         self.playoff_seed_tie_rule = tie_rule
         self.division_map = division_map or {}
+        self.playoff_team_count = playoff_team_count
 
 
 class MockLeague:
@@ -161,6 +164,14 @@ class TestPositionalAndFlexAwards(unittest.TestCase):
         awds.player_process(cumu, self.teams[0], MockPlayer("TE", 11.0, "RB/WR/TE"), self.team_idx, flex=False)
         self.assertNotIn("FLEX", cumu)
         self.assertEqual(cumu["TE"].teams, [11.0, 0, 0])
+
+    def test_player_points_round_to_two_decimals(self):
+        cumu = awds.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
+        for pts in (100.1, 200.2, 233.64):
+            awds.player_process(cumu, self.teams[0], MockPlayer("QB", pts), self.team_idx, flex=False)
+        cumu["QB"].finalize()
+        self.assertEqual(cumu["QB"].teams[0], 533.94)
+        self.assertEqual(cumu["QB"].score, 533.94)
 
 
 class TestMedianAwards(unittest.TestCase):
@@ -312,6 +323,56 @@ class TestJaimeAward(unittest.TestCase):
         for i in range(3):
             awds.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
         self.assertEqual(cumu["JAIME"].teams, [0, 0, 0, 0])
+
+
+class TestRiversAward(unittest.TestCase):
+    def test_highest_scoring_non_playoff_team_wins(self):
+        teams = [
+            MockTeam(10, standing=1, points_for=1650.5),
+            MockTeam(20, standing=2, points_for=1410.0),
+            MockTeam(30, standing=3, points_for=1525.75),
+            MockTeam(40, standing=4, points_for=1320.25),
+        ]
+        tidx = {t.team_id: idx for idx, t in enumerate(teams)}
+        league = MockLeague(teams, MockSettings(playoff_team_count=2))
+        cumu = awds.cumu_initialize(4, False, False, False, False)
+
+        awds.rivers_process(cumu["RIVERS"], league, tidx)
+        cumu["RIVERS"].finalize()
+
+        self.assertEqual(cumu["RIVERS"].teams, [0, 0, 1525.75, 1320.25])
+        self.assertEqual(cumu["RIVERS"].winner, 2)
+        self.assertEqual(cumu["RIVERS"].score, 1525.75)
+
+    def test_points_for_rounds_to_two_decimals(self):
+        teams = [
+            MockTeam(10, standing=1, points_for=1700.0),
+            MockTeam(20, standing=2, points_for=1687.6200000000003),
+        ]
+        tidx = {t.team_id: idx for idx, t in enumerate(teams)}
+        league = MockLeague(teams, MockSettings(playoff_team_count=1))
+        cumu = awds.cumu_initialize(2, False, False, False, False)
+
+        awds.rivers_process(cumu["RIVERS"], league, tidx)
+        cumu["RIVERS"].finalize()
+
+        self.assertEqual(cumu["RIVERS"].teams, [0, 1687.62])
+        self.assertEqual(cumu["RIVERS"].score, 1687.62)
+
+    def test_all_teams_in_playoffs_or_zero_playoff_teams(self):
+        teams = [
+            MockTeam(10, standing=1, points_for=1500.0),
+            MockTeam(20, standing=2, points_for=1400.0),
+        ]
+        tidx = {t.team_id: idx for idx, t in enumerate(teams)}
+
+        for playoff_count in (2, 0):
+            league = MockLeague(teams, MockSettings(playoff_team_count=playoff_count))
+            cumu = awds.cumu_initialize(2, False, False, False, False)
+            awds.rivers_process(cumu["RIVERS"], league, tidx)
+            cumu["RIVERS"].finalize()
+            self.assertEqual(cumu["RIVERS"].teams, [0, 0])
+            self.assertEqual(cumu["RIVERS"].score, 0)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,7 @@ class CumuAward(Award):
         self.score = 0
 
     def finalize(self):
+        self.teams = [round(score, 2) for score in self.teams]
         self.score = max(self.teams)
         self.winner = self.teams.index(self.score)
 
@@ -33,11 +34,11 @@ def cumu_initialize(size:int, median:bool, flex:bool, dst:bool, kick:bool):
                                       "with the most points from the TE position during the season"),
               "JAIME": CumuAward(size, "Kingslayer",
                                  "who beat the most teams at #1 in the standings during the season (beginning Week 4)"),
+              "RIVERS": CumuAward(size, "2010 Chargers",
+                                  "with the most points scored but missed the playoffs"),
               # TODO Add awards
               "MEL": CumuAward(size, "Highlander",
                                 "with the last undefeated matchup record"),
-              "RIVERS": CumuAward(size, "2010 Chargers",
-                                  "with the most points scored but missed the playoffs"),
               "JOKER": CumuAward(size, "All A Part Of The Plan",
                                  "with the most points scored from drafted players"),
               "BEAR": CumuAward(size, "Improvise, Adapt, Overcome",
@@ -189,10 +190,10 @@ def _weekly_standings(league, weeks: list, week_index: int, median: bool) -> lis
         ties = sum(1 for o in outcomes if o == "T")
         games = wins + losses + ties
         win_pct = (wins + 0.5 * ties) / games if games > 0 else 0.0
-        points_for = sum(team.scores[:week_index])
-        points_against = sum(
+        points_for = round(sum(team.scores[:week_index]), 2)
+        points_against = round(sum(
             team.schedule[w].scores[w] for w in range(week_index) if team.schedule[w] != team # Is this necessary?
-        )
+        ), 2)
         team_data_list.append({
             "team": team,
             "team_id": team.team_id,
@@ -248,3 +249,13 @@ def jaime_process(award: CumuAward, league, weeks: list, week_index: int, team_i
         opponent = king.schedule[week_index]
         if opponent != king:
             award.teams[team_idx[opponent.team_id]] += 1
+
+def rivers_process(award: CumuAward, league, team_idx: dict):
+    """Updates the RIVERS (2010 Chargers) award for teams that missed the playoffs."""
+    playoff_teams = getattr(league.settings, "playoff_team_count", 0)
+    if playoff_teams <= 0:
+        return
+
+    for team in league.teams:
+        if (team.standing or 0) > playoff_teams:
+            award.teams[team_idx[team.team_id]] = team.points_for
