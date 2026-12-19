@@ -3,7 +3,8 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
-import awards as awds
+import award_init
+import award_processing as awd_proc
 
 
 class MockPlayer:
@@ -68,18 +69,18 @@ class TestPositionalAndFlexAwards(unittest.TestCase):
         self.team_idx = {t.team_id: idx for idx, t in enumerate(self.teams)}
 
     def test_optional_keys_initialized_by_flags(self):
-        minimal = awds.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
+        minimal = award_init.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
         for key in ("QB", "RB", "WR", "TE"):
             self.assertIn(key, minimal)
         for key in ("FLEX", "D/ST", "K", "GWEN", "DAMAGE", "MIRROR", "CAT"):
             self.assertNotIn(key, minimal)
 
-        full = awds.cumu_initialize(3, median=True, flex=True, dst=True, kick=True)
+        full = award_init.cumu_initialize(3, median=True, flex=True, dst=True, kick=True)
         for key in ("QB", "RB", "WR", "TE", "FLEX", "D/ST", "K", "GWEN", "DAMAGE", "MIRROR", "CAT"):
             self.assertIn(key, full)
 
     def test_qb_rb_wr_te_dst_k_points_and_winner(self):
-        cumu = awds.cumu_initialize(3, median=False, flex=False, dst=True, kick=True)
+        cumu = award_init.cumu_initialize(3, median=False, flex=False, dst=True, kick=True)
         lineups = {
             0: [
                 MockPlayer("QB", 25.5),
@@ -110,7 +111,7 @@ class TestPositionalAndFlexAwards(unittest.TestCase):
         }
         for idx, players in lineups.items():
             for player in players:
-                awds.player_process(cumu, self.teams[idx], player, self.team_idx, flex=False)
+                awd_proc.player_process(cumu, self.teams[idx], player, self.team_idx, flex=False)
 
         expected = {
             "QB": ([25.5, 31.0, 19.0], 1, 31.0),
@@ -127,14 +128,14 @@ class TestPositionalAndFlexAwards(unittest.TestCase):
             self.assertEqual(cumu[key].score, score)
 
     def test_disabled_dst_and_k_safely_ignored(self):
-        cumu = awds.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
-        awds.player_process(cumu, self.teams[0], MockPlayer("D/ST", 12.0), self.team_idx, flex=False)
-        awds.player_process(cumu, self.teams[1], MockPlayer("K", 10.0), self.team_idx, flex=False)
+        cumu = award_init.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
+        awd_proc.player_process(cumu, self.teams[0], MockPlayer("D/ST", 12.0), self.team_idx, flex=False)
+        awd_proc.player_process(cumu, self.teams[1], MockPlayer("K", 10.0), self.team_idx, flex=False)
         self.assertNotIn("D/ST", cumu)
         self.assertNotIn("K", cumu)
 
     def test_flex_counts_only_te_in_flex_slots(self):
-        cumu = awds.cumu_initialize(3, median=False, flex=True, dst=False, kick=False)
+        cumu = award_init.cumu_initialize(3, median=False, flex=True, dst=False, kick=False)
         # Team 0: TE in RB/WR/TE (+1), TE in WR/TE (+1), TE in TE (0), RB/WR in flex (0)
         t0_players = [
             MockPlayer("TE", 10.0, "RB/WR/TE"),
@@ -147,11 +148,11 @@ class TestPositionalAndFlexAwards(unittest.TestCase):
         t2_players = [MockPlayer("TE", 9.0, "BE")]
 
         for player in t0_players:
-            awds.player_process(cumu, self.teams[0], player, self.team_idx, flex=True)
+            awd_proc.player_process(cumu, self.teams[0], player, self.team_idx, flex=True)
         for player in t1_players:
-            awds.player_process(cumu, self.teams[1], player, self.team_idx, flex=True)
+            awd_proc.player_process(cumu, self.teams[1], player, self.team_idx, flex=True)
         for player in t2_players:
-            awds.player_process(cumu, self.teams[2], player, self.team_idx, flex=True)
+            awd_proc.player_process(cumu, self.teams[2], player, self.team_idx, flex=True)
 
         cumu["FLEX"].finalize()
         self.assertEqual(cumu["FLEX"].teams, [2, 1, 0])
@@ -160,15 +161,15 @@ class TestPositionalAndFlexAwards(unittest.TestCase):
         self.assertEqual(cumu["TE"].teams, [30.0, 6.0, 9.0])
 
     def test_flex_disabled_does_not_count(self):
-        cumu = awds.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
-        awds.player_process(cumu, self.teams[0], MockPlayer("TE", 11.0, "RB/WR/TE"), self.team_idx, flex=False)
+        cumu = award_init.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
+        awd_proc.player_process(cumu, self.teams[0], MockPlayer("TE", 11.0, "RB/WR/TE"), self.team_idx, flex=False)
         self.assertNotIn("FLEX", cumu)
         self.assertEqual(cumu["TE"].teams, [11.0, 0, 0])
 
     def test_player_points_round_to_two_decimals(self):
-        cumu = awds.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
+        cumu = award_init.cumu_initialize(3, median=False, flex=False, dst=False, kick=False)
         for pts in (100.1, 200.2, 233.64):
-            awds.player_process(cumu, self.teams[0], MockPlayer("QB", pts), self.team_idx, flex=False)
+            awd_proc.player_process(cumu, self.teams[0], MockPlayer("QB", pts), self.team_idx, flex=False)
         cumu["QB"].finalize()
         self.assertEqual(cumu["QB"].teams[0], 533.94)
         self.assertEqual(cumu["QB"].score, 533.94)
@@ -186,14 +187,14 @@ class TestMedianAwards(unittest.TestCase):
         self.league = MockLeague(self.teams)
 
     def test_gwen_damage_mirror_cat(self):
-        cumu = awds.cumu_initialize(4, median=True, flex=False, dst=False, kick=False)
+        cumu = award_init.cumu_initialize(4, median=True, flex=False, dst=False, kick=False)
         weeks = [
             MockWeek([(80, self.teams[3]), (100, self.teams[1]), (110, self.teams[0]), (130, self.teams[2])]),
             MockWeek([(75, self.teams[2]), (95, self.teams[0]), (105, self.teams[3]), (120, self.teams[1])]),
             MockWeek([(85, self.teams[3]), (102, self.teams[1]), (115, self.teams[0]), (125, self.teams[2])]),
         ]
         for week_idx, week in enumerate(weeks):
-            awds.median_process(cumu, self.league, week, week_idx, self.team_idx, median=True)
+            awd_proc.median_process(cumu, self.league, week, week_idx, self.team_idx, median=True)
 
         self.assertEqual(cumu["GWEN"].teams, [2, 0, 0, 1])
         self.assertEqual(cumu["DAMAGE"].teams, [1, 2, 0, 0])
@@ -219,19 +220,19 @@ class TestMedianAwards(unittest.TestCase):
         ]
         tidx = {t.team_id: idx for idx, t in enumerate(teams)}
         league = MockLeague(teams)
-        cumu = awds.cumu_initialize(4, median=True, flex=False, dst=False, kick=False)
+        cumu = award_init.cumu_initialize(4, median=True, flex=False, dst=False, kick=False)
         week = MockWeek([(70, teams[0]), (90, teams[1]), (110, teams[2]), (130, teams[3])])
 
-        awds.median_process(cumu, league, week, 0, tidx, median=True)
+        awd_proc.median_process(cumu, league, week, 0, tidx, median=True)
         self.assertEqual(cumu["GWEN"].teams, [0, 0, 1, 0])
         self.assertEqual(cumu["DAMAGE"].teams, [0, 1, 0, 0])
         self.assertEqual(cumu["MIRROR"].teams, [0, 0, 0, 0])
         self.assertEqual(cumu["CAT"].teams, [0, 0, 0, 0])
 
     def test_median_disabled_is_noop(self):
-        cumu = awds.cumu_initialize(4, median=False, flex=False, dst=False, kick=False)
+        cumu = award_init.cumu_initialize(4, median=False, flex=False, dst=False, kick=False)
         week = MockWeek([(80, self.teams[3]), (100, self.teams[1]), (110, self.teams[0]), (130, self.teams[2])])
-        awds.median_process(cumu, self.league, week, 0, self.team_idx, median=False)
+        awd_proc.median_process(cumu, self.league, week, 0, self.team_idx, median=False)
         self.assertNotIn("GWEN", cumu)
 
 
@@ -248,9 +249,9 @@ class TestJaimeAward(unittest.TestCase):
             [(2, 150, 1, 100), (0, 120, 3, 110)],
         ]
         league, weeks, tidx = build_league(weekly_games)
-        cumu = awds.cumu_initialize(4, False, False, False, False)
+        cumu = award_init.cumu_initialize(4, False, False, False, False)
         for i in range(5):
-            awds.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
+            awd_proc.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
         self.assertEqual(cumu["JAIME"].teams, [0, 0, 1, 1])
 
     def test_median_changes_leader(self):
@@ -264,11 +265,11 @@ class TestJaimeAward(unittest.TestCase):
             [(0, 110, 1, 100), (3, 120, 2, 105)],
         ]
         league, weeks, tidx = build_league(weekly_games)
-        c_nomed = awds.cumu_initialize(4, False, False, False, False)
-        c_med = awds.cumu_initialize(4, True, False, False, False)
+        c_nomed = award_init.cumu_initialize(4, False, False, False, False)
+        c_med = award_init.cumu_initialize(4, True, False, False, False)
         for i in range(4):
-            awds.jaime_process(c_nomed["JAIME"], league, weeks, i, tidx, False)
-            awds.jaime_process(c_med["JAIME"], league, weeks, i, tidx, True)
+            awd_proc.jaime_process(c_nomed["JAIME"], league, weeks, i, tidx, False)
+            awd_proc.jaime_process(c_med["JAIME"], league, weeks, i, tidx, True)
         self.assertEqual(c_nomed["JAIME"].teams, [0, 0, 0, 0])
         self.assertEqual(c_med["JAIME"].teams, [0, 0, 0, 1])
 
@@ -282,9 +283,9 @@ class TestJaimeAward(unittest.TestCase):
             [(0, 120, 2, 90), (3, 115, 1, 100)],
         ]
         league, weeks, tidx = build_league(weekly_games, tie_rule="H2H_RECORD")
-        cumu = awds.cumu_initialize(4, False, False, False, False)
+        cumu = award_init.cumu_initialize(4, False, False, False, False)
         for i in range(4):
-            awds.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
+            awd_proc.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
         self.assertEqual(cumu["JAIME"].teams, [0, 0, 0, 1])
 
     def test_divisions_and_undecided(self):
@@ -300,15 +301,15 @@ class TestJaimeAward(unittest.TestCase):
             division_map={0: "East", 1: "West"},
             divs=[0, 0, 1, 1],
         )
-        cumu = awds.cumu_initialize(4, False, False, False, False)
+        cumu = award_init.cumu_initialize(4, False, False, False, False)
         for i in range(4):
-            awds.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
+            awd_proc.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
         self.assertEqual(cumu["JAIME"].teams, [0, 0, 0, 1])
 
         # Undecided week should not increment
         league.teams[0].outcomes[3] = "U"
-        cumu2 = awds.cumu_initialize(4, False, False, False, False)
-        awds.jaime_process(cumu2["JAIME"], league, weeks, 3, tidx, False)
+        cumu2 = award_init.cumu_initialize(4, False, False, False, False)
+        awd_proc.jaime_process(cumu2["JAIME"], league, weeks, 3, tidx, False)
         self.assertEqual(cumu2["JAIME"].teams, [0, 0, 0, 0])
 
     def test_before_week4_ignored(self):
@@ -319,9 +320,9 @@ class TestJaimeAward(unittest.TestCase):
             [(3, 125, 2, 80), (0, 100, 1, 90)],
         ]
         league, weeks, tidx = build_league(weekly_games)
-        cumu = awds.cumu_initialize(4, False, False, False, False)
+        cumu = award_init.cumu_initialize(4, False, False, False, False)
         for i in range(3):
-            awds.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
+            awd_proc.jaime_process(cumu["JAIME"], league, weeks, i, tidx, False)
         self.assertEqual(cumu["JAIME"].teams, [0, 0, 0, 0])
 
 
@@ -335,9 +336,9 @@ class TestRiversAward(unittest.TestCase):
         ]
         tidx = {t.team_id: idx for idx, t in enumerate(teams)}
         league = MockLeague(teams, MockSettings(playoff_team_count=2))
-        cumu = awds.cumu_initialize(4, False, False, False, False)
+        cumu = award_init.cumu_initialize(4, False, False, False, False)
 
-        awds.rivers_process(cumu["RIVERS"], league, tidx)
+        awd_proc.rivers_process(cumu["RIVERS"], league, tidx)
         cumu["RIVERS"].finalize()
 
         self.assertEqual(cumu["RIVERS"].teams, [0, 0, 1525.75, 1320.25])
@@ -351,9 +352,9 @@ class TestRiversAward(unittest.TestCase):
         ]
         tidx = {t.team_id: idx for idx, t in enumerate(teams)}
         league = MockLeague(teams, MockSettings(playoff_team_count=1))
-        cumu = awds.cumu_initialize(2, False, False, False, False)
+        cumu = award_init.cumu_initialize(2, False, False, False, False)
 
-        awds.rivers_process(cumu["RIVERS"], league, tidx)
+        awd_proc.rivers_process(cumu["RIVERS"], league, tidx)
         cumu["RIVERS"].finalize()
 
         self.assertEqual(cumu["RIVERS"].teams, [0, 1687.62])
@@ -368,8 +369,8 @@ class TestRiversAward(unittest.TestCase):
 
         for playoff_count in (2, 0):
             league = MockLeague(teams, MockSettings(playoff_team_count=playoff_count))
-            cumu = awds.cumu_initialize(2, False, False, False, False)
-            awds.rivers_process(cumu["RIVERS"], league, tidx)
+            cumu = award_init.cumu_initialize(2, False, False, False, False)
+            awd_proc.rivers_process(cumu["RIVERS"], league, tidx)
             cumu["RIVERS"].finalize()
             self.assertEqual(cumu["RIVERS"].teams, [0, 0])
             self.assertEqual(cumu["RIVERS"].score, 0)
